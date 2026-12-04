@@ -1,0 +1,5 @@
+__pycache__/
+.claude-plugin/types/
+hooks/**/*.js
+node_modules/
+.DS_Store
