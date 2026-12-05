@@ -1,6 +1,6 @@
 {
   "name": "token-usage",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Skill: where a Claude Code session's tokens went, by behavior — context re-read, cache rebuilds (idle / model switch / compact), each tool (Bash by command, MCP by server), subagents — plus the costliest tool results and prompts; one session or the last N days",
   "author": { "name": "chaoi-dannylin", "url": "https://github.com/chaoi-dannylin" },
   "license": "MIT",

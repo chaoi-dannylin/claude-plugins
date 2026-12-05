@@ -94,6 +94,9 @@ class Acc:
         self.total = 0.0
         self.calls = 0
         self.raw = defaultdict(int)
+        self.by_model = defaultdict(float)  # model → 加權（只算主 transcript 或子 agent 自己的呼叫）
+        self.first_ts = None
+        self.last_ts = None
 
     def add(self, cat, cost, sub="", prompt=None):
         if cost <= 0:
@@ -151,6 +154,10 @@ def analyze(path, acc, track_prompts=True, prefix=""):
 
     for o in recs:
         t = o.get("type")
+        ts = o.get("timestamp")
+        if ts and t in ("user", "assistant"):
+            acc.first_ts = min(acc.first_ts or ts, ts)
+            acc.last_ts = max(acc.last_ts or ts, ts)
         if t == "user":
             c = o.get("message", {}).get("content")
             if is_person_prompt(o):
@@ -194,6 +201,7 @@ def analyze(path, acc, track_prompts=True, prefix=""):
         if not u:
             continue
         acc.calls += 1
+        acc.by_model[call.get("model") or "?"] += weighted(u)
         p = call["prompt"] if track_prompts else None
         fresh = u.get("input_tokens") or 0
         rd = u.get("cache_read_input_tokens") or 0
@@ -276,6 +284,12 @@ def subagents(path):
     return res
 
 
+def local_time(iso):
+    """transcript 的 UTC 時間 → 本機 MM-DD HH:MM。"""
+    t = parse_ts(iso)
+    return time.strftime("%m-%d %H:%M", time.localtime(t - time.timezone)) if t else "?"
+
+
 def pct(x, tot):
     return f"{x / tot * 100:5.1f}%" if tot else "   -"
 
@@ -297,12 +311,27 @@ def report_session(path, top):
         # 子 agent 的花費也算回發起它的那則 prompt：用 toolUseId 找不到時就不分配
     grand = acc.total
     sid = os.path.basename(path)[: -len(".jsonl")]
-    print(f"# Token 花費分析 · session {sid[:8]}")
+    info = summarize(path, with_cost=False)
+    title = info["custom"] or info["ai"] or info["first"] or ""
+    print(f"# Token 花費分析 · session {sid[:8]}" + (f" · {title}" if title else ""))
     print()
     print(f"- 檔案：`{path}`")
+    if acc.first_ts:
+        print(f"- 期間：{local_time(acc.first_ts)} → {local_time(acc.last_ts)} · {info['prompts']} 輪 prompt")
     print(f"- API 呼叫 {acc.calls} 次 · 加權 token 合計 {fmt_k(grand)}（cache 讀 0.1／寫 1.25~2／輸出 5）")
     print(f"- 原始 token：輸入 {fmt_k(acc.raw['in'])} · cache 讀 {fmt_k(acc.raw['cache_read'])} · "
           f"cache 寫 {fmt_k(acc.raw['cache_write'])} · 輸出 {fmt_k(acc.raw['out'])}")
+    switched = len([k for k, v in acc.by_model.items() if v > 0]) > 1
+    models = {k: v for k, v in acc.by_model.items() if v > 0}
+    for _, _, sa in subs:
+        for k, v in sa.by_model.items():
+            models[k] = models.get(k, 0) + v
+    if len(models) > 1:
+        print("- 模型：" + "、".join(f"{k} {pct(v, grand).strip()}" for k, v in sorted(models.items(), key=lambda x: -x[1]))
+              + "（" + "；".join(filter(None, ("含子 agent" if subs else "",
+                                               "主對話中途切過模型，切換時快取會整包重建" if switched else ""))) + "）")
+    elif models:
+        print(f"- 模型：{next(iter(models))}")
     print()
     print("## 依行為")
     print()
@@ -348,10 +377,13 @@ def report_days(days, top):
     cutoff = time.time() - days * 86400
     files = [f for f in glob.glob(os.path.join(BASE, "projects", "*", "*.jsonl")) if os.path.getmtime(f) >= cutoff]
     acc = Acc()
+    per = []  # (加權, path)
     for f in files:
+        before = acc.total
         analyze(f, acc, track_prompts=False)
         for sf, _ in subagents(f):
             analyze(sf, acc, track_prompts=False, prefix="")
+        per.append((acc.total - before, f))
     grand = acc.total
     print(f"# Token 花費分析 · 近 {days} 天 {len(files)} 個 session（含子 agent）")
     print()
@@ -364,12 +396,119 @@ def report_days(days, top):
         sub_txt = "、".join(f"{s} {pct(v, grand).strip()}" for s, v in subs_of)
         print(f"| {pct(c, grand)} | {fmt_k(c)} | {cat} | {sub_txt} |")
     print()
-    print("註：跨模型合計只看相對大小（各模型單價不同）。")
+    print(f"## 最貴的 session（前 {top}）")
+    print()
+    print("| 占比 | 加權 | ID | 最後活動 | 標題 |")
+    print("|---:|---:|---|---|---|")
+    for c, f in sorted(per, key=lambda x: -x[0])[:top]:
+        info = summarize(f, with_cost=False)
+        title = (info["custom"] or info["ai"] or info["first"] or "").replace("|", "/")
+        when = time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(f)))
+        print(f"| {pct(c, grand)} | {fmt_k(c)} | {os.path.basename(f)[:8]} | {when} | {title[:30]} |")
+    print()
+    print("註：跨模型合計只看相對大小（各模型單價不同）。要看某個 session 的細節：token_usage.py <ID>")
+
+
+def weighted(u):
+    """一次 API 呼叫的加權 token（權重同 analyze）。"""
+    cc = u.get("cache_creation") or {}
+    w1h = cc.get("ephemeral_1h_input_tokens") or 0
+    w5m = cc.get("ephemeral_5m_input_tokens") or 0
+    if w1h + w5m == 0:
+        w5m = u.get("cache_creation_input_tokens") or 0
+    return ((u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) * READ
+            + w5m * WRITE_5M + w1h * WRITE_1H + (u.get("output_tokens") or 0) * OUT)
+
+
+def summarize(path, with_cost=True):
+    """清單用的輕量掃描：標題、第一句 prompt、輪數、加權花費（含子 agent）、專案目錄。
+    with_cost=False 只讀標題與 prompt（關鍵字篩選先用它，符合的才算花費）。"""
+    info = {"custom": None, "ai": None, "first": None, "prompts": 0, "cwd": None, "cost": 0.0}
+    usage = {}
+    for f in [path] + ([sf for sf, _ in subagents(path)] if with_cost else []):
+        main = f == path
+        try:
+            fh = open(f, encoding="utf-8")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                # 先用字串過濾，大檔才不用每行都 json 解析
+                if not ((with_cost and '"usage"' in line) or (main and ('"user"' in line or "-title" in line))):
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                t = o.get("type")
+                if t == "assistant":
+                    m = o.get("message") or {}
+                    if m.get("usage"):
+                        usage[(f, m.get("id") or id(o))] = m["usage"]
+                elif not main:
+                    continue
+                elif t == "custom-title":
+                    info["custom"] = o.get("customTitle") or info["custom"]
+                elif t == "ai-title":
+                    info["ai"] = o.get("aiTitle") or info["ai"]
+                elif t == "user":
+                    info["cwd"] = info["cwd"] or o.get("cwd")
+                    if is_person_prompt(o):
+                        info["prompts"] += 1
+                        text = prompt_text(o)
+                        # 第一句優先取真正打的字，/clear 這類指令只在沒別的時候用
+                        if info["first"] is None or (info["first"].startswith("/") and not text.startswith("/")):
+                            info["first"] = text
+    info["cost"] = sum(weighted(u) for u in usage.values())
+    return info
+
+
+def list_sessions(n, keyword=None):
+    """最近的 session 清單，讓使用者挑要分析哪一個。"""
+    current = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    home = os.path.expanduser("~")
+    rows = [(f, summarize(f), title) for f, _, title in recent_sessions(n, keyword)]
+    if not rows:
+        sys.exit("找不到符合的 session")
+    print(f"# 最近的 session{f'（含「{keyword}」）' if keyword else ''}")
+    print()
+    print("| # | ID | 最後活動 | 輪數 | 加權 | 標題 | 第一句 | 目錄 |")
+    print("|---:|---|---|---:|---:|---|---|---|")
+    for i, (f, info, title) in enumerate(rows, 1):
+        sid = os.path.basename(f)[:-len(".jsonl")]
+        mark = "＊" if sid == current else ""
+        when = time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(f)))
+        cwd = (info["cwd"] or "").replace(home, "~", 1)
+        first = info["first"] if info["first"] != title else ""
+        print(f"| {i} | {mark}{sid[:8]} | {when} | {info['prompts']} | {fmt_k(info['cost'])} | {title[:30]} | {(first or '')[:30]} | {cwd} |")
+    print()
+    print("＊＝目前這個 session。標題取 /rename 的名稱，沒有就用 Claude 自動產的標題。要分析某一個：token_usage.py <ID>")
+
+
+def recent_sessions(n, keyword=None, current=""):
+    """最近有 prompt 的 session：[(path, info, title)]，--list 與用編號挑選共用。"""
+    files = sorted(glob.glob(os.path.join(BASE, "projects", "*", "*.jsonl")), key=os.path.getmtime, reverse=True)
+    rows = []
+    for f in files:
+        info = summarize(f, with_cost=False)
+        if not info["prompts"]:
+            continue
+        title = info["custom"] or info["ai"] or info["first"] or ""
+        if keyword and keyword.lower() not in " ".join(filter(None, (title, info["first"]))).lower():
+            continue
+        rows.append((f, info, title))
+        if len(rows) >= n:
+            break
+    return rows
 
 
 def resolve(arg):
     if arg and arg.endswith(".jsonl") and os.path.exists(arg):
         return arg
+    # 「看第 3 個」：--list 表格的編號（1～99；session ID 是 8 碼 hex，不會跟一兩位數搞混）
+    if arg and re.fullmatch(r"#?\d{1,2}", arg):
+        rows = recent_sessions(int(arg.lstrip("#")))
+        return rows[int(arg.lstrip("#")) - 1][0] if len(rows) >= int(arg.lstrip("#")) > 0 else None
     if arg:
         hits = glob.glob(os.path.join(BASE, "projects", "*", arg + "*.jsonl"))
         return max(hits, key=os.path.getmtime) if hits else None
@@ -387,7 +526,12 @@ def resolve(arg):
 def main():
     args = sys.argv[1:]
     if args and args[0] in ("-h", "--help"):
-        print("用法：token_usage.py [SESSION_ID 前綴 | transcript.jsonl] [--top N]\n      token_usage.py --days N [--top N]\n不帶參數＝執行它的 Claude Code session（CLAUDE_CODE_SESSION_ID），否則取最近修改的 transcript")
+        print("用法：token_usage.py [SESSION_ID 前綴 | transcript.jsonl] [--top N]\n      token_usage.py --days N [--top N]\n      token_usage.py --list [N] [關鍵字]   # 最近 N 個 session（預設 15），可用關鍵字篩標題／第一句\n      token_usage.py 3                    # --list 表格的第 3 個（也可寫 #3）\n不帶參數＝執行它的 Claude Code session（CLAUDE_CODE_SESSION_ID），否則取最近修改的 transcript")
+        return 0
+    if args and args[0] == "--list":
+        rest = args[1:]
+        n = int(rest.pop(0)) if rest and rest[0].isdigit() else 15
+        list_sessions(n, " ".join(rest) or None)
         return 0
     top = 10
     if "--top" in args:

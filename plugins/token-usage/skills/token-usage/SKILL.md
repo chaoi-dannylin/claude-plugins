@@ -1,6 +1,6 @@
 ---
 name: token-usage
-description: 統計 Claude Code session 的 token 花在哪些「行為」上——讀檔、Bash（細到指令）、瀏覽器、各 MCP 工具、子 agent、上下文重讀、快取失效重建（閒置／切模型／compact），並列出最貴的單次工具結果與最貴的 prompt。可看目前 session、指定 session，或近 N 天跨 session 彙總。觸發：「token 花在哪」「這個 session 為什麼這麼貴」「統計 token 用量」「哪個工具最吃 token」「最近一週 token 都花去哪」「/token-usage」。
+description: 統計 Claude Code session 的 token 花在哪些「行為」上——讀檔、Bash（細到指令）、瀏覽器、各 MCP 工具、子 agent、上下文重讀、快取失效重建（閒置／切模型／compact），並列出最貴的單次工具結果與最貴的 prompt。可看目前 session、指定 session，或近 N 天跨 session 彙總（含最貴的 session 排名）；也能列出最近的 session 讓使用者挑。觸發：「token 花在哪」「這個 session 為什麼這麼貴」「統計 token 用量」「哪個工具最吃 token」「最近一週 token 都花去哪」「列出最近的 session」「看第 3 個 session」「找有 XX 的 session」「/token-usage」。
 ---
 
 # token-usage
@@ -15,12 +15,17 @@ description: 統計 Claude Code session 的 token 花在哪些「行為」上—
 | 要看 | 指令 |
 |---|---|
 | 目前這個 session | `python3 <skill 目錄>/scripts/token_usage.py` |
+| 列出最近的 session | `python3 <skill 目錄>/scripts/token_usage.py --list`（預設 15 個，`--list 30` 改數量） |
+| 用關鍵字找 session | `python3 <skill 目錄>/scripts/token_usage.py --list 看板`（比對標題與第一句） |
+| 清單裡的第 N 個 | `python3 <skill 目錄>/scripts/token_usage.py 3`（重新取最近清單的第 3 個） |
 | 指定 session（ID 前綴即可） | `python3 <skill 目錄>/scripts/token_usage.py b1c8ac2e` |
-| 近 N 天跨 session 彙總 | `python3 <skill 目錄>/scripts/token_usage.py --days 7` |
+| 近 N 天跨 session 彙總 | `python3 <skill 目錄>/scripts/token_usage.py --days 7`（含最貴的 session 排名） |
 | 明細列數 | 加 `--top 20`（預設 10） |
 
 不帶參數時取執行它的那個 session（環境變數 `CLAUDE_CODE_SESSION_ID`），同時開好幾個 session 也不會抓錯；不在 Claude Code 裡跑才退回「目前目錄對應專案」最近異動的 transcript。
-使用者說「這個 session」直接不帶參數；說「上一個」「某某那個」先用 `/resume` 清單或 session ID 確認是哪個再跑。
+使用者說「這個 session」直接不帶參數。說「上一個」「昨天那個」「某某那個」或不確定是哪個時，先跑 `--list`（有關鍵字就帶上），
+把清單表格原樣給使用者（表格短，# 編號、標題、第一句、花費就是讓人挑的），使用者說「第 3 個」再跑 `token_usage.py <那一列的 ID>`。
+用 ID 而不是編號重跑：清單排序依最後修改時間，中間有 session 在動的話編號會位移。清單裡的 ＊ 是目前這個 session。
 
 ## 回報方式
 

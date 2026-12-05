@@ -16,7 +16,7 @@
       "name": "token-usage",
       "source": "./plugins/token-usage",
       "description": "Skill: where a session's tokens went, by behavior; one session or the last N days",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "author": { "name": "chaoi-dannylin", "url": "https://github.com/chaoi-dannylin" },
       "license": "MIT",
       "keywords": ["skill", "tokens", "cost"]

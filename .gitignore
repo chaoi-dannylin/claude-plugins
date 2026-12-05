@@ -3,3 +3,4 @@ __pycache__/
 hooks/**/*.js
 node_modules/
 .DS_Store
+dist/
