@@ -2,6 +2,21 @@
 
 All notable changes to prompt-toc. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.10.2 — 2026-12-05
+
+### Fixed
+
+- **No more unexplained `rebuild`.** A big cache write after a call that read the whole previous context back from
+  the cache is no rebuild: the cache held, the new content only came in bigger than its estimate (an image, a PDF, a
+  large result), so it now goes to what came in. Most `rebuild` without a cause were this. The real rebuilds get a
+  cause: `rebuild (config)` after an output style or model setting change (its attachment marks the call after it),
+  and `rebuild (compact)` also for a context cut by half that left no boundary row. Checked on the 12 largest local
+  sessions (2,434 turns): the breakdown still adds up to each turn's cost, and no `rebuild` is left without a cause.
+- **Bash labels name the program that runs.** `B=$(cat …/nginx_basic_auth); curl …` read as `Bash nginx_basic_auth);`;
+  the command is now split at `;` `&&` `||` `|` outside quotes and `$( )`, and the label skips `cd`, `export`,
+  assignment-only segments, `[ ]` tests, `for` / `if` / `while` headers and `sudo` / `env` / `time` prefixes:
+  `Bash curl`, and `for f in …; do wc -l $f; done` reads as `Bash wc`.
+
 ## 0.10.1 — 2026-12-05
 
 ### Fixed

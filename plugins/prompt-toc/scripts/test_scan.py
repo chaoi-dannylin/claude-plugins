@@ -240,6 +240,55 @@ class BreakdownTest(unittest.TestCase):
         self.assertEqual(scan.label("mcp__claude_ai_Atlassian__getJiraIssue", {}), "MCP Atlassian")
         self.assertEqual(scan.label("Read", {"file_path": "/x"}), "Read")
 
+    def test_a_big_write_after_a_full_cache_hit_is_what_came_in_not_a_rebuild(self):
+        # the whole previous context read back: the 40k written is new content estimated too small (an image, a PDF)
+        spent, _ = breakdown([
+            rec(uuid="u1", type="user", message={"content": "one"}),
+            self.call("a1", "m1", use(cache_creation_input_tokens=30000, output_tokens=1), answer=True),
+            rec(uuid="u2", type="user", message={"content": "two"}),
+            self.call("a2", "m2", use(cache_read_input_tokens=30001, cache_creation_input_tokens=40000, output_tokens=1), answer=True),
+        ])
+        self.assertFalse([k for k in spent["u2"] if k.startswith("rebuild")])
+        self.assertIn("input", spent["u2"])
+
+    def test_an_output_style_or_model_setting_change_is_a_config_rebuild(self):
+        spent, _ = breakdown([
+            rec(uuid="u1", type="user", message={"content": "one"}),
+            self.call("a1", "m1", use(cache_creation_input_tokens=30000, output_tokens=1), answer=True),
+            rec(uuid="x1", type="attachment", attachment={"type": "output_style", "style": "concise"}),
+            rec(uuid="u2", type="user", message={"content": "two"}),
+            self.call("a2", "m2", use(cache_read_input_tokens=3000, cache_creation_input_tokens=30000, output_tokens=1), answer=True),
+        ])
+        self.assertIn("rebuild (config)", spent["u2"])
+
+    def test_a_context_cut_by_half_without_a_boundary_row_is_a_compact_rebuild(self):
+        spent, _ = breakdown([
+            rec(uuid="u1", type="user", message={"content": "one"}),
+            self.call("a1", "m1", use(cache_creation_input_tokens=100000, output_tokens=1), answer=True),
+            rec(uuid="u2", type="user", message={"content": "two"}),
+            self.call("a2", "m2", use(cache_read_input_tokens=3000, cache_creation_input_tokens=30000, output_tokens=1), answer=True),
+        ])
+        self.assertIn("rebuild (compact)", spent["u2"])
+
+    def test_a_bash_label_finds_the_program_past_shell_setup(self):
+        cases = {
+            "B=$(cat ~/.config/x/nginx_basic_auth); curl -s -u \"$B\" https://x": "curl",
+            "T=$(mktemp -d); cd $T && unzip -q a.zip": "unzip",
+            "export X=1; ls -la": "ls",
+            "FOO=1 BAR=\"a b\" npm test": "npm",
+            "sudo -u root launchctl list": "launchctl",
+            "env A=1 /usr/bin/python3 x.py": "python3",
+            "(cd x && make)": "make",
+            "echo \"a;b\" | grep a": "echo",
+            "# note\ngit status": "git",
+            "for f in a b; do wc -l $f; done": "wc",
+            "if [ -x x ]; then make; fi": "make",
+            "[ -d x ] && ls x": "ls",
+        }
+        for cmd, head in cases.items():
+            self.assertEqual(scan.label("Bash", {"command": cmd}), "Bash " + head, cmd)
+        self.assertEqual(scan.label("Bash", {"command": "cd /x"}), "Bash")
+
     def test_an_image_counts_as_one_image_not_its_base64(self):
         self.assertEqual(scan.size([IMG, {"type": "text", "text": "abcd"}]), scan.IMAGE_TOKENS + 1)
         self.assertLess(scan.size('{"data": "' + "A" * 100000 + '"}'), scan.IMAGE_TOKENS + 10)

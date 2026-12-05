@@ -1,6 +1,6 @@
 ---
 name: token-usage
-description: 統計 Claude Code session 的 token 花在哪些「行為」上——讀檔、Bash（細到指令）、瀏覽器、各 MCP 工具、子 agent、上下文重讀、快取失效重建（閒置／切模型／compact），並列出最貴的單次工具結果與最貴的 prompt。可看目前 session、指定 session，或近 N 天跨 session 彙總（含最貴的 session 排名）；也能列出最近的 session 讓使用者挑。觸發：「token 花在哪」「這個 session 為什麼這麼貴」「統計 token 用量」「哪個工具最吃 token」「最近一週 token 都花去哪」「列出最近的 session」「看第 3 個 session」「找有 XX 的 session」「/token-usage」。
+description: 統計 Claude Code session 的 token 花在哪些「行為」上——讀檔、Bash（細到指令）、瀏覽器、各 MCP 工具、子 agent、上下文重讀、快取失效重建（閒置／切模型／compact／改設定），並列出最貴的單次工具結果與最貴的 prompt。可看目前 session、指定 session，或近 N 天跨 session 彙總（含最貴的 session 排名）；也能列出最近的 session 讓使用者挑。觸發：「token 花在哪」「這個 session 為什麼這麼貴」「統計 token 用量」「哪個工具最吃 token」「最近一週 token 都花去哪」「列出最近的 session」「看第 3 個 session」「找有 XX 的 session」「/token-usage」。
 ---
 
 # token-usage
@@ -40,14 +40,17 @@ description: 統計 Claude Code session 的 token 花在哪些「行為」上—
 | 上下文重讀 | 對話太長，每輪都重讀整段 | `/compact`，或換題目時開新 session |
 | 快取失效重建・閒置超過 TTL | 離開太久回來，整段重寫快取 | 長時間離開前先收尾，回來若換題直接開新 session |
 | 快取失效重建・切模型 | 中途 `/model` 換模型 | 在新 session 開頭就選好模型 |
-| 快取失效重建・compact/設定變更 | compact、改 effort、改工具組 | 少在中途改設定 |
+| 快取失效重建・compact | compact 或上下文被砍半 | 正常現象；太頻繁代表對話太長 |
+| 快取失效重建・改設定 | 中途改 output style／模型設定，系統提示跟著變 | 在 session 開頭就設定好 |
+| 快取失效重建・開場 | 第一次呼叫寫入系統提示與工具 | 每個 session 都有，不用處理 |
 | 某工具（Read、Bash cat、瀏覽器截圖…） | 該類輸出太大 | 用範圍讀取、grep 過濾、交給子 agent 摘要 |
 | 使用者訊息/附件 | 貼大段文字、圖片、skill 內容、hook 注入 | 檢查是否有每輪注入的大段提醒 |
 
 ## 歸因方式（被問到數字怎麼算時說明）
 
 - 權重與 prompt-toc 相同：相對未快取輸入，cache 讀 0.1、cache 寫 1.25（1 小時 TTL 為 2）、輸出 5
-- 新寫入快取的部分按大小分給上一次呼叫後新進上下文的內容（工具結果歸該工具）；寫入量遠大於新內容時，超出部分歸「快取失效重建」，並依時間間隔與模型判斷原因
+- 新寫入快取的部分按大小分給上一次呼叫後新進上下文的內容（工具結果歸該工具）；寫入量遠大於新內容、且上一次的上下文沒有從快取讀回來時，超出部分歸「快取失效重建」，依上下文縮水（compact）、模型、時間間隔、設定變更判斷原因；快取有整段讀回來時，多出來的寫入只是新內容比估算大（圖片、PDF），照比例分給新內容
+- Bash 細項取「真正執行的程式」：略過 cd、export、變數賦值、`[ ]` 判斷、for/if 等關鍵字與 sudo/env/time 前綴
 - 輸出歸給該次呼叫下的工具，沒下工具則歸「回覆文字/思考」
 - 子 agent 單獨計算並列在「依行為」，不分攤到 prompt
 - 工具結果大小用字元數估算（只用於比例），所以細項是近似值；總量來自 API 回傳的實際用量

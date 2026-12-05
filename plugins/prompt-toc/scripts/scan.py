@@ -18,7 +18,8 @@ kind 'behavior': after each 'tokens' row, the same turn's COST split by what cau
 'MCP <server>', 'Agent'; the context its result added plus the output that called it), 'input' (your message and
 attachments), 'reply' (output with no tool call), 'setup' (the first call's system prompt and tools), 'rebuild'
 (a cache write far larger than what was new: 'rebuild (idle)' after a gap past the 5m TTL, 'rebuild (model)' after
-a model switch, 'rebuild (compact)' after a /compact). A result's share is estimated from its size (4 characters
+a model switch, 'rebuild (compact)' after a /compact or a context cut by half, 'rebuild (config)' after an output
+style or model setting change). A result's share is estimated from its size (4 characters
 a token, an image 1600); the total is the API's own usage.
 
   scan.py SESSION_ID [TRANSCRIPT]   # TRANSCRIPT defaults to <config dir>/projects/*/SESSION_ID.jsonl
@@ -84,7 +85,7 @@ def rows(path: str, side: bool = False):
     usage, done = {}, False
     # the breakdown's state: calls (message id -> what came in before it, the tools it called, its usage), what came in
     # since the last call, tool id -> label, and across turns the last call's time, model and output
-    calls, inbox, names, last = {}, [], {}, {"ts": None, "model": None, "out": 0, "compact": False}
+    calls, inbox, names, last = {}, [], {}, {"ts": None, "model": None, "out": 0, "compact": False, "config": False, "ctx": 0}
 
     def flush(who):
         yield from tokens(who, usage)
@@ -98,8 +99,8 @@ def rows(path: str, side: bool = False):
                 owner, usage, done, calls = None, {}, False, {}
             usage[row[2]] = row[3]
             if row[2] not in calls:
-                calls[row[2]] = {"in": inbox, "tools": [], "usage": None}
-                inbox = []
+                calls[row[2]] = {"in": inbox, "tools": [], "usage": None, "config": last["config"]}
+                inbox, last["config"] = [], False
             calls[row[2]]["usage"] = row[3]
             continue
         if kind == "tooluse":
@@ -119,8 +120,15 @@ def rows(path: str, side: bool = False):
             owner, done = owner or row[0], True
         elif kind == "compact":
             last["compact"] = True
+        elif kind == "config":
+            last["config"] = True
+            continue
         yield row
     yield from flush(owner or prompt)
+
+
+# attachments that mean the system prompt changed (output style, model setting): the cache is written again after them
+CONFIG_ATTACHMENTS = {"output_style", "model"}
 
 
 # a tool call -> its breakdown label: Bash by its command's first word, an MCP tool by its server
@@ -129,12 +137,96 @@ def label(name: str, args) -> str:
         server = name.split("__")[1] if name.count("__") >= 1 else name
         return "MCP " + re.sub(r"^claude_ai_", "", server)
     if name == "Bash":
-        cmd = str((args or {}).get("command") or "").strip()
-        cmd = re.sub(r"^(cd\s+[^;&|]*(?:&&|;)\s*)+", "", cmd)
-        cmd = re.sub(r"^([A-Za-z_][A-Za-z0-9_]*=\S*\s+)+", "", cmd)
-        word = cmd.split()[0] if cmd.split() else ""
-        return f"Bash {os.path.basename(word)}" if word else "Bash"
+        word = command_head(str((args or {}).get("command") or ""))
+        return f"Bash {word}" if word else "Bash"
     return name
+
+
+# a segment that only sets up the shell (cd, export, a bare assignment) names nothing; a prefix runs the next word
+SETUP = {"cd", "pushd", "popd", "export", "set", "unset", "source", ".", "local", "true", ":", "shopt", "trap", "[", "[[", "test"}
+PREFIX = {"sudo", "time", "env", "nohup", "exec", "command", "builtin", "do", "then", "else", "elif", "!"}
+# a loop or condition's header names nothing (for f in …; while read …): the body after do/then does
+KEYWORD = {"for", "while", "until", "if", "case", "select", "done", "fi", "esac", "}"}
+
+
+# split a shell command at ; && || | & and newlines outside quotes, $( ) and backticks
+def segments(cmd: str) -> list:
+    out, cur, depth, quote, i = [], [], 0, "", 0
+    while i < len(cmd):
+        c = cmd[i]
+        if quote:
+            if c == "\\" and quote != "'" and i + 1 < len(cmd):
+                cur.append(cmd[i:i + 2])
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+        elif c in "'\"`":
+            quote = c
+        elif c == "(" :
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and c in ";|&\n":
+            out.append("".join(cur))
+            cur = []
+            while i + 1 < len(cmd) and cmd[i + 1] in "|&":
+                i += 1
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return [x.strip() for x in out if x.strip()]
+
+
+# the length of the shell word at the start of text: quotes and $( ) stay inside it
+def word_end(text: str) -> int:
+    depth, quote = 0, ""
+    for i, c in enumerate(text):
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c in "'\"`":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and c.isspace():
+            return i
+    return len(text)
+
+
+# the program a Bash call runs: past cd/export/assignment-only segments, leading VAR=... and sudo/env/time prefixes
+def command_head(cmd: str) -> str:
+    for seg in segments(cmd):
+        # a subshell or group: its own first program
+        if seg[0] in "({":
+            inner = command_head(seg.strip("(){} ;"))
+            if inner:
+                return inner
+            continue
+        rest, takes = seg, False
+        while rest:
+            if rest.startswith("#"):
+                rest = ""
+                break
+            if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", rest):
+                rest = rest[word_end(rest):].lstrip()
+                continue
+            n = word_end(rest)
+            word = rest[:n].strip("'\"")
+            # past a prefix: its options, and the value of sudo -u / -g
+            if word in PREFIX or (rest is not seg and (word.startswith("-") or takes)):
+                takes = word in ("-u", "-g")
+                rest = rest[n:].lstrip()
+                continue
+            if word in SETUP or word in KEYWORD or not word or word.startswith(("$(", "(", "{")):
+                rest = ""
+                break
+            return os.path.basename(word)
+    return ""
 
 
 # a tool result's (or prompt's, attachment's) size in tokens, estimated
@@ -182,17 +274,24 @@ def behavior(owner: str | None, calls: dict, last: dict):
         new = fresh + write
         unit = (fresh + WRITE_1H * hour + WRITE_5M * (write - hour)) / new if new else 0
         came = sum(n for _, n in call["in"]) + last["out"]
-        extra = new - (came + 2000) if new > came * 1.5 + 5000 else 0
         ts, model = seconds(u.get("_ts") or ""), u.get("_model")
+        ctx = fresh + read + write
+        # the whole previous context read back from the cache: nothing was rebuilt, what is new only came in bigger than
+        # estimated (images, PDFs, large results): it all goes to what came in
+        hit = last["ctx"] and read >= last["ctx"] * 0.9
+        extra = new - (came + 2000) if new > came * 1.5 + 5000 and not hit else 0
         if extra > 0:
             if last["ts"] is None:
                 why = "setup"
-            elif last["compact"]:
+            # a compact that left no boundary row (auto-compact, /clear-like resets) shows as a context cut by half
+            elif last["compact"] or (last["ctx"] and ctx < last["ctx"] / 2):
                 why = "rebuild (compact)"
             elif model and last["model"] and model != last["model"]:
                 why = "rebuild (model)"
             elif ts and last["ts"] and ts - last["ts"] > 300:
                 why = "rebuild (idle)"
+            elif call.get("config"):
+                why = "rebuild (config)"
             else:
                 why = "rebuild"
             add(why, extra * unit)
@@ -206,7 +305,7 @@ def behavior(owner: str | None, calls: dict, last: dict):
         tools = call["tools"]
         for key in tools or ["reply"]:
             add(key, OUT * out / max(1, len(tools)))
-        last.update(ts=ts or last["ts"], model=model or last["model"], out=out, compact=False)
+        last.update(ts=ts or last["ts"], model=model or last["model"], out=out, compact=False, ctx=ctx)
     yield [owner, "behavior", json.dumps({k: round(v) for k, v in sorted(spent.items(), key=lambda kv: -kv[1]) if round(v) > 0}, ensure_ascii=False), ""]
 
 
@@ -274,6 +373,9 @@ def records(path: str, side: bool, links: dict):
             elif kind == "attachment":
                 att = r.get("attachment") or {}
                 yield [uuid, "result", "", size(json.dumps(att, ensure_ascii=False))]
+                # an output style or model setting changed: the system prompt with it, so the next call rewrites the cache
+                if att.get("type") in CONFIG_ATTACHMENTS:
+                    yield [uuid, "config", att.get("type"), ts]
                 # a mid-turn message with an image carries a content-block list; register.tsx .trim()s it
                 text = prompt_of(att.get("prompt"))
                 if att.get("type") == "queued_command" and att.get("humanTurn") and text.strip():

@@ -150,5 +150,35 @@ class ReportTest(Base):
         self.assertIn("## 最貴的 session", text)
 
 
+class AttributionTest(Base):
+    def run_session(self, rows):
+        acc = tu.Acc()
+        tu.analyze(self.write("abcd0000-0000", rows), acc)
+        return {sub for (cat, sub) in acc.by_sub if cat == tu.REBUILD}, acc
+
+    def test_a_big_write_after_a_full_cache_hit_is_not_a_rebuild(self):
+        causes, acc = self.run_session([
+            prompt("one", "2026-12-05T01:00:00Z"), reply("m1", usage(w5m=30000), "2026-12-05T01:00:01Z"),
+            prompt("two", "2026-12-05T01:00:10Z"), reply("m2", usage(read=30000, w5m=40000), "2026-12-05T01:00:11Z"),
+        ])
+        self.assertEqual(causes, {"開場"})
+        self.assertGreater(acc.by_cat[tu.USER], 0)
+
+    def test_causes_are_named(self):
+        causes, _ = self.run_session([
+            prompt("one", "2026-12-05T01:00:00Z"), reply("m1", usage(w5m=100000), "2026-12-05T01:00:01Z"),
+            {"type": "attachment", "attachment": {"type": "output_style"}},
+            prompt("two", "2026-12-05T01:00:10Z"), reply("m2", usage(read=60000, w5m=40000), "2026-12-05T01:00:11Z"),
+            prompt("three", "2026-12-05T01:00:20Z"), reply("m3", usage(read=1000, w5m=30000), "2026-12-05T01:00:21Z"),
+            prompt("four", "2026-12-05T01:30:00Z"), reply("m4", usage(read=0, w5m=31000), "2026-12-05T01:30:01Z"),
+        ])
+        self.assertEqual(causes, {"開場", "改設定", "compact", "閒置超過 TTL"})
+
+    def test_bash_detail_is_the_program_past_shell_setup(self):
+        self.assertEqual(tu.label("Bash", {"command": "B=$(cat ~/x/nginx_basic_auth); curl -s https://x"}), ("Bash", "curl"))
+        self.assertEqual(tu.label("Bash", {"command": "for f in a; do wc -l $f; done"}), ("Bash", "wc"))
+        self.assertEqual(tu.label("Bash", {"command": "cd /x"}), ("Bash", "?"))
+
+
 if __name__ == "__main__":
     unittest.main()

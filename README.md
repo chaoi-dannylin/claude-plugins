@@ -4,8 +4,8 @@ Claude Code 插件市集（私有，市集名 `chaoi-claude-plugins`）。
 
 | 插件 | 版本 | 內容 |
 |---|---|---|
-| `prompt-toc` | 0.10.1 | [weskao/weskao-agent-plugins](https://github.com/weskao/weskao-agent-plugins) 的 prompt-toc 0.9.3 升級版（MIT，© Wes Kao）。多了 **Show cost breakdown**：花費占 10% 以上的 prompt 底下，列出這一輪錢花去哪。詳見 `plugins/prompt-toc/CHANGELOG.md` |
-| `token-usage` | 0.2.0 | skill：統計 token 花在哪些行為上；單一 session、近 N 天彙總、列出最近的 session 挑著看。詳見 `plugins/token-usage/CHANGELOG.md` |
+| `prompt-toc` | 0.10.2 | [weskao/weskao-agent-plugins](https://github.com/weskao/weskao-agent-plugins) 的 prompt-toc 0.9.3 升級版（MIT，© Wes Kao）。多了 **Show cost breakdown**：花費占 10% 以上的 prompt 底下，列出這一輪錢花去哪。詳見 `plugins/prompt-toc/CHANGELOG.md` |
+| `token-usage` | 0.2.1 | skill：統計 token 花在哪些行為上；單一 session、近 N 天彙總、列出最近的 session 挑著看。詳見 `plugins/token-usage/CHANGELOG.md` |
 
 ## 怎麼用
 
@@ -22,7 +22,7 @@ Claude Code 插件市集（私有，市集名 `chaoi-claude-plugins`）。
 |---|---|---|
 | `re-read` | 每次呼叫都重讀整段上下文 | `/compact` 或換題時開新 session |
 | `rebuild (idle)` | 閒置超過快取 TTL，整包重寫 | 長時間離開前先收尾 |
-| `rebuild (model)` / `rebuild (compact)` | 切模型、compact 造成重建 | 開頭就選好模型 |
+| `rebuild (model)` / `rebuild (compact)` / `rebuild (config)` | 切模型、compact（或上下文被砍半）、改 output style／模型設定造成重建 | 開頭就選好模型與設定 |
 | `Read`、`Bash git`、`MCP …`、`Agent` | 該工具的結果（加上叫它的輸出） | 範圍讀取、grep 過濾、交給子 agent 摘要 |
 | `input` / `reply` / `setup` | 你的訊息與附件／回覆／第一輪的系統提示 | |
 

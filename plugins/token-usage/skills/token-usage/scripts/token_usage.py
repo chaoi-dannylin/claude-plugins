@@ -29,6 +29,7 @@ import time
 from collections import defaultdict
 
 READ, WRITE_5M, WRITE_1H, OUT = 0.1, 1.25, 2.0, 5.0
+CONFIG_ATTACHMENTS = {"output_style", "model"}  # 代表系統提示變了的 attachment
 IMAGE_EST = 1600  # 一張圖約略 token，只用來分攤比例
 BASE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
 
@@ -68,12 +69,96 @@ def label(name, inp):
         server = server.replace("claude_ai_", "")
         return "MCP " + server, tool
     if name == "Bash":
-        cmd = (inp or {}).get("command", "").strip()
-        cmd = re.sub(r"^(cd\s+[^;&|]*(?:&&|;)\s*)+", "", cmd)
-        cmd = re.sub(r"^([A-Z_]+=\S+\s+)+", "", cmd)
-        head = os.path.basename(cmd.split()[0]) if cmd.split() else "?"
-        return "Bash", head
+        return "Bash", command_head(str((inp or {}).get("command") or "")) or "?"
     return name, ""
+
+
+# 與 prompt-toc scan.py 的 command_head 同一份邏輯（兩個插件各自獨立，改一邊記得同步另一邊）
+# a segment that only sets up the shell (cd, export, a bare assignment) names nothing; a prefix runs the next word
+SETUP = {"cd", "pushd", "popd", "export", "set", "unset", "source", ".", "local", "true", ":", "shopt", "trap", "[", "[[", "test"}
+PREFIX = {"sudo", "time", "env", "nohup", "exec", "command", "builtin", "do", "then", "else", "elif", "!"}
+# a loop or condition's header names nothing (for f in …; while read …): the body after do/then does
+KEYWORD = {"for", "while", "until", "if", "case", "select", "done", "fi", "esac", "}"}
+
+
+# split a shell command at ; && || | & and newlines outside quotes, $( ) and backticks
+def segments(cmd):
+    out, cur, depth, quote, i = [], [], 0, "", 0
+    while i < len(cmd):
+        c = cmd[i]
+        if quote:
+            if c == "\\" and quote != "'" and i + 1 < len(cmd):
+                cur.append(cmd[i:i + 2])
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+        elif c in "'\"`":
+            quote = c
+        elif c == "(" :
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and c in ";|&\n":
+            out.append("".join(cur))
+            cur = []
+            while i + 1 < len(cmd) and cmd[i + 1] in "|&":
+                i += 1
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return [x.strip() for x in out if x.strip()]
+
+
+# the length of the shell word at the start of text: quotes and $( ) stay inside it
+def word_end(text):
+    depth, quote = 0, ""
+    for i, c in enumerate(text):
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c in "'\"`":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and c.isspace():
+            return i
+    return len(text)
+
+
+# the program a Bash call runs: past cd/export/assignment-only segments, leading VAR=... and sudo/env/time prefixes
+def command_head(cmd):
+    for seg in segments(cmd):
+        # a subshell or group: its own first program
+        if seg[0] in "({":
+            inner = command_head(seg.strip("(){} ;"))
+            if inner:
+                return inner
+            continue
+        rest, takes = seg, False
+        while rest:
+            if rest.startswith("#"):
+                rest = ""
+                break
+            if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", rest):
+                rest = rest[word_end(rest):].lstrip()
+                continue
+            n = word_end(rest)
+            word = rest[:n].strip("'\"")
+            # past a prefix: its options, and the value of sudo -u / -g
+            if word in PREFIX or (rest is not seg and (word.startswith("-") or takes)):
+                takes = word in ("-u", "-g")
+                rest = rest[n:].lstrip()
+                continue
+            if word in SETUP or word in KEYWORD or not word or word.startswith(("$(", "(", "{")):
+                rest = ""
+                break
+            return os.path.basename(word)
+    return ""
 
 
 def detail_of(name, inp):
@@ -151,6 +236,8 @@ def analyze(path, acc, track_prompts=True, prefix=""):
     last_out = 0
     prev_ts = None
     prev_model = None
+    prev_ctx = 0
+    config_seen = False
 
     for o in recs:
         t = o.get("type")
@@ -176,13 +263,17 @@ def analyze(path, acc, track_prompts=True, prefix=""):
                 pending.append((USER, "", "系統附加", est_tokens(c)))
         elif t == "attachment":
             a = o.get("attachment") or {}
+            # 改了 output style／模型設定：系統提示跟著變，下一次呼叫快取整包重寫
+            if a.get("type") in CONFIG_ATTACHMENTS:
+                config_seen = True
             pending.append((USER, "", "附件:" + str(a.get("type", "")), est_tokens(json.dumps(a, ensure_ascii=False))))
         elif t == "assistant":
             m = o.get("message", {})
             mid = m.get("id") or o.get("uuid")
             if mid not in calls:
                 calls[mid] = {"usage": None, "tools": [], "pending": pending, "prompt": cur_prompt,
-                              "ts": o.get("timestamp"), "model": m.get("model")}
+                              "ts": o.get("timestamp"), "model": m.get("model"), "config": config_seen}
+                config_seen = False
                 order.append(mid)
                 pending = []
             call = calls[mid]
@@ -223,13 +314,17 @@ def analyze(path, acc, track_prompts=True, prefix=""):
         items = call["pending"]
         est = sum(x[3] for x in items) + last_out
         rebuild_tok = 0
-        if new_tok > est * 1.5 + 5000:
+        ctx = fresh + rd + wr
+        # 上一次的上下文整段從快取讀回來＝沒有重建，寫入多只是新內容比估算大（圖片、PDF、大結果），照比例分給新內容
+        hit = prev_ctx and rd >= prev_ctx * 0.9
+        if new_tok > est * 1.5 + 5000 and not hit:
             rebuild_tok = new_tok - (est + 2000)
         unit = new_cost / new_tok if new_tok else 0
         ts = parse_ts(call.get("ts"))
         if rebuild_tok > 0:
-            acc.add(prefix + REBUILD if prefix else REBUILD, rebuild_tok * unit, rebuild_cause(call, prev_ts, prev_model, ts), prompt=p)
-        prev_ts, prev_model = ts or prev_ts, call.get("model") or prev_model
+            cause = rebuild_cause(call, prev_ts, prev_model, ts, shrunk=bool(prev_ctx) and ctx < prev_ctx / 2)
+            acc.add(prefix + REBUILD if prefix else REBUILD, rebuild_tok * unit, cause, prompt=p)
+        prev_ts, prev_model, prev_ctx = ts or prev_ts, call.get("model") or prev_model, ctx
         rest = (new_tok - rebuild_tok) * unit
         denom = sum(x[3] for x in items) + last_out
         if denom > 0 and rest > 0:
@@ -263,12 +358,18 @@ def parse_ts(s):
         return None
 
 
-def rebuild_cause(call, prev_ts, prev_model, ts):
+def rebuild_cause(call, prev_ts, prev_model, ts, shrunk=False):
+    if prev_ts is None:
+        return "開場"
+    if shrunk:
+        return "compact"
     if prev_model and call.get("model") and call["model"] != prev_model:
         return "切模型"
     if prev_ts and ts and ts - prev_ts > 300:
         return "閒置超過 TTL"
-    return "compact/設定變更"
+    if call.get("config"):
+        return "改設定"
+    return "其他"
 
 
 def subagents(path):
