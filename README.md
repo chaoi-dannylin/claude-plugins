@@ -1,6 +1,6 @@
 # claude-plugins
 
-Claude Code 插件市集（私有，市集名 `chaoi-claude-plugins`）。
+Claude Code 插件市集（公開，市集名 `chaoi-claude-plugins`）。
 
 | 插件 | 版本 | 內容 |
 |---|---|---|
@@ -43,9 +43,7 @@ Claude Code 插件市集（私有，市集名 `chaoi-claude-plugins`）。
 
 ## 安裝
 
-### 有 repo 權限（自己的 Mac）
-
-需要能存取此私有 repo 的 git 憑證（`gh auth login` 即可）。自己的機器用 `claude-env` 的 bootstrap 會自動裝；手動的話：
+公開 repo，不用 GitHub 帳號或權限，在終端機跑：
 
 ```bash
 claude plugin marketplace add chaoi-dannylin/claude-plugins
@@ -54,20 +52,17 @@ claude plugin install prompt-toc@chaoi-claude-plugins
 claude plugin install token-usage@chaoi-claude-plugins
 ```
 
-### 沒有 repo 權限（分享給同事）
+裝完重開 Claude Code 或 `/reload-plugins`，再打 `/prompt-toc` 開面板。安裝時若出現「userConfig options not yet set」可忽略，都有預設值，要改到面板的 ⚙ Settings。
 
-這邊 `make zip` 產生 `dist/claude-plugins-toc<版本>-usage<版本>.zip` 傳給對方，對方解壓到 `~/claude-plugins` 後：
+更新：有新版時面板會跳提示，跑 `/prompt-toc-update`；或在終端機跑
 
 ```bash
-claude plugin uninstall prompt-toc@weskao-agent-plugins   # 裝過 Wes 原版才需要
-claude plugin marketplace add ~/claude-plugins
-claude plugin install prompt-toc@chaoi-claude-plugins
-claude plugin install token-usage@chaoi-claude-plugins
+claude plugin marketplace update chaoi-claude-plugins
+claude plugin update prompt-toc@chaoi-claude-plugins
+claude plugin update token-usage@chaoi-claude-plugins
 ```
 
-更新時傳新的 zip，對方解壓覆蓋同一個資料夾後跑 `claude plugin marketplace update chaoi-claude-plugins` 和兩個 `claude plugin update`。
-
-兩種裝法裝完都要重開 Claude Code 或 `/reload-plugins`。需要 Claude Code 2.1.287 以上、`python3` 3.9 以上（macOS 內建即可）。
+需要 Claude Code 2.1.287 以上、`python3` 3.9 以上（macOS 內建即可）。不能連 GitHub 的機器才用 `make zip` 打包，解壓後 `claude plugin marketplace add <解壓路徑>`。
 
 ## 開發
 
@@ -75,11 +70,11 @@ claude plugin install token-usage@chaoi-claude-plugins
 make help     # 列出指令
 make test     # 全部測試：prompt-toc mod、scan.py、token-usage（用 /usr/bin/python3，確保 3.9 相容）
 make check    # 測試＋市集驗證＋plugin.json 與 marketplace.json 版本一致檢查，push 前跑
-make zip      # 打包 HEAD 給沒有權限的人
+make zip      # 打包 HEAD 給不能連 GitHub 的機器
 make update   # push 後更新本機已裝的插件，再 /reload-plugins
 ```
 
 改版流程：改程式 → `make check` → 升 `plugins/<name>/.claude-plugin/plugin.json` 與 `.claude-plugin/marketplace.json` 的 version、寫 CHANGELOG → commit、push → `make update`。
 
 - Python 腳本要維持 3.9 相容：插件執行時用的是 `PATH` 上的 `python3`，Mac 上常是 `/usr/bin/python3`（3.9），3.10 語法會讓功能整個失效。
-- prompt-toc 的更新提示：私有 repo 抓不到公開網址，會改用 git 從 `~/.claude/plugins/marketplaces/chaoi-claude-plugins` 讀遠端版本，所以 push 新版後各台會跳提示。
+- prompt-toc 的更新提示：先抓 GitHub 上的 marketplace.json；抓不到時改用 git 從 `~/.claude/plugins/marketplaces/chaoi-claude-plugins` 讀遠端版本。push 新版後各台都會跳提示。
