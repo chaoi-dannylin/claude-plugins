@@ -242,7 +242,9 @@ test('/prompt-toc-export rejects paths that leave the working directory', async 
 test('/prompt-toc-export says so when the index is empty', async ($, on) => {
   mock.session(on)
   const writes = fsKit(on)
-  expect(await run($, 'prompt-toc-export')).toContain('nothing indexed')
+  const note = await run($, 'prompt-toc-export')
+  expect(note).toContain('nothing indexed')
+  expect(note).not.toMatch(/^prompt-toc:/) // Claude Code prefixes a command's reply with the plugin name itself
   expect(writes).toEqual([])
 })
 

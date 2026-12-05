@@ -4,7 +4,7 @@ Claude Code 插件市集（公開，市集名 `chaoi-claude-plugins`）。
 
 | 插件 | 版本 | 內容 |
 |---|---|---|
-| `prompt-toc` | 0.10.2 | [weskao/weskao-agent-plugins](https://github.com/weskao/weskao-agent-plugins) 的 prompt-toc 0.9.3 升級版（MIT，© Wes Kao）。多了 **Show cost breakdown**：花費占 10% 以上的 prompt 底下，列出這一輪錢花去哪。詳見 `plugins/prompt-toc/CHANGELOG.md` |
+| `prompt-toc` | 0.10.3 | [weskao/weskao-agent-plugins](https://github.com/weskao/weskao-agent-plugins) 的 prompt-toc 0.9.3 升級版（MIT，© Wes Kao）。多了 **Show cost breakdown**：花費占 10% 以上的 prompt 底下，列出這一輪錢花去哪。詳見 `plugins/prompt-toc/CHANGELOG.md` |
 | `token-usage` | 0.2.1 | skill：統計 token 花在哪些行為上；單一 session、近 N 天彙總、列出最近的 session 挑著看。詳見 `plugins/token-usage/CHANGELOG.md` |
 
 ## 怎麼用

@@ -2,6 +2,10 @@
 
 All notable changes to prompt-toc. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.10.3
+
+- `/prompt-toc-export` 的回覆不再自帶 `prompt-toc:` 前綴：Claude Code 本身會在指令回覆前加插件名，原本顯示成 `prompt-toc: prompt-toc: exported …`。
+
 ## 0.10.2 — 2026-12-05
 
 ### Fixed

@@ -425,10 +425,10 @@ const exportPath = (arg: string) => {
 async function exportToc($: EngineInterface, arg: string) {
   if (await isOff($)) return OFF_NOTE
   const list = (await read($, entries)).filter(x => !x.agent)
-  if (!list.length) return 'prompt-toc: nothing indexed yet, nothing to export.'
+  if (!list.length) return 'nothing indexed yet, nothing to export.'
   const id = (await $.session.id().catch(() => '')).replace(/[^\w-]/g, '').slice(0, 8)
   const path = exportPath(arg || `prompt-toc-${id || 'export'}.md`)
-  if (!path) return `prompt-toc: "${arg}" must be a plain relative path inside the working directory.`
+  if (!path) return `"${arg}" must be a plain relative path inside the working directory.`
   try {
     const cut = path.lastIndexOf('/')
     const dir = cut < 0 ? '.' : path.slice(0, cut)
@@ -438,17 +438,17 @@ async function exportToc($: EngineInterface, arg: string) {
     }
     const [root, folder] = await Promise.all([real('.'), real(dir)])
     if (!root || !folder || !(folder === root || folder.startsWith(root + (root.includes('\\') ? '\\' : '/')))) {
-      return `prompt-toc: ${path} is outside the working directory, or its folder is not there.`
+      return `${path} is outside the working directory, or its folder is not there.`
     }
     // exists() follows links, so a dangling symlink reads as absent and a write would go through it: the folder listing shows it
     // macOS volumes are case-insensitive: 'LINK.md' would write through an existing 'link.md', so names compare case- and NFC-folded
     const fold = (n: string) => n.normalize('NFC').toLowerCase()
     const taken = (await $.fs.exists(path)) || (await $.fs.list(dir).catch(() => [])).some(x => fold(x.name) === fold(path.slice(cut + 1)))
-    if (taken) return `prompt-toc: ${path} exists, not overwritten; pass another name.`
+    if (taken) return `${path} exists, not overwritten; pass another name.`
     await $.fs.write(path, toMarkdown(list, { title: PANE }))
-    return `prompt-toc: exported ${list.length} entries to ${path} (under ${root}).`
+    return `exported ${list.length} entries to ${path} (under ${root}).`
   } catch (err) {
-    return `prompt-toc: export failed: ${String(err)}`
+    return `export failed: ${String(err)}`
   }
 }
 
