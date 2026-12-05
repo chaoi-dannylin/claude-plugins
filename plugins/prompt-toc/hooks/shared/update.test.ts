@@ -2,12 +2,12 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
 
-import { checkUpdate, cmpVersion, isPublished, MARKETPLACE, runUpdate } from './update'
+import { checkUpdate, cloneOf, cmpVersion, isPublished, MARKETPLACE, runUpdate } from './update'
 
 const ROOT = `/home/u/.claude/plugins/cache/${MARKETPLACE}/demo/0.1.0`
 
 // a hand-made $ holding only what update.ts calls; `runs` records each command line
-const fake = (opts: { latest?: string; ok?: boolean; exitCode?: number; store?: Record<string, unknown> } = {}) => {
+const fake = (opts: { latest?: string; ok?: boolean; exitCode?: number; gitLatest?: string; store?: Record<string, unknown> } = {}) => {
   const kv = new Map(Object.entries(opts.store ?? {}))
   const runs: string[] = []
   let fetches = 0
@@ -26,7 +26,15 @@ const fake = (opts: { latest?: string; ok?: boolean; exitCode?: number; store?: 
       },
     },
     process: {
-      run: async (argv: string[]) => (runs.push(argv.join(' ')), { exitCode: opts.exitCode ?? 0, stdout: 'ok', stderr: 'boom' }),
+      run: async (argv: string[]) => {
+        runs.push(argv.join(' '))
+        // the git fallback: no gitLatest stands for a clone git cannot reach (no credentials, offline)
+        if (argv.includes('git')) {
+          if (opts.gitLatest === undefined) return { exitCode: 128, stdout: '', stderr: 'fatal' }
+          return { exitCode: 0, stdout: argv.includes('show') ? JSON.stringify({ plugins: [{ name: 'demo', version: opts.gitLatest }] }) : '', stderr: '' }
+        }
+        return { exitCode: opts.exitCode ?? 0, stdout: 'ok', stderr: 'boom' }
+      },
     },
   } as unknown as EngineInterface
   return { $, kv, runs, fetches: () => fetches }
@@ -70,6 +78,21 @@ test('checkUpdate stays quiet when current, offline, or unpublished', async () =
   const dev = fake({ latest: '9.0.0' })
   expect(await checkUpdate(dev.$, 1, '/home/u/.claude/mods/demo')).toBeUndefined()
   expect(dev.fetches()).toBe(0)
+})
+
+test('a private catalog (the GET fails) is read through git in the marketplace clone', async () => {
+  const f = fake({ ok: false, gitLatest: '0.3.0' })
+  expect(await checkUpdate(f.$, 1_000)).toBe('0.3.0')
+  const clone = `/home/u/.claude/plugins/marketplaces/${MARKETPLACE}`
+  expect(cloneOf(ROOT)).toBe(clone)
+  expect(f.runs).toEqual([
+    `env GIT_TERMINAL_PROMPT=0 git -C ${clone} fetch -q origin`,
+    `env GIT_TERMINAL_PROMPT=0 git -C ${clone} show origin/HEAD:.claude-plugin/marketplace.json`,
+  ])
+  // cached like a GET: no second git run inside the 10 minutes
+  expect(await checkUpdate(f.$, 2_000)).toBe('0.3.0')
+  expect(f.runs.length).toBe(2)
+  expect(await checkUpdate(fake({ ok: false, gitLatest: '0.1.0' }).$, 1)).toBeUndefined()
 })
 
 test('runUpdate refreshes the marketplace, updates the plugin and clears the cached check', async () => {

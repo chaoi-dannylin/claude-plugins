@@ -2,6 +2,17 @@
 
 All notable changes to prompt-toc. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.10.1 — 2026-12-05
+
+### Fixed
+
+- **The rescan runs on the macOS system `python3` (3.9).** scan.py's `str | None` annotations raised a TypeError at
+  import there, so on a Mac whose `PATH` finds `/usr/bin/python3` first every rescan failed: no token counts after a
+  resume or /compact, and no cost breakdown at all. `from __future__ import annotations` keeps them unevaluated.
+- **The update toast works with this private repo.** When the public GET of the catalog fails, the check fetches
+  the marketplace's own clone (`~/.claude/plugins/marketplaces/chaoi-claude-plugins`) with git, using the
+  credentials the marketplace was added with, and reads `origin/HEAD`'s catalog. Still at most once per 10 minutes.
+
 ## 0.10.0 — 2026-12-04
 
 Fork of weskao-agent-plugins prompt-toc 0.9.3, published from chaoi-dannylin/claude-plugins.
@@ -22,7 +33,7 @@ Fork of weskao-agent-plugins prompt-toc 0.9.3, published from chaoi-dannylin/cla
 
 - The `▴ hide earlier` / `▾ show N earlier` button by a /compact divider is a solid accent pill, so it reads as a control.
 - A scheduled task's turn (a /loop or cron wake-up) no longer lists its short "nothing new" one-liner as an answer.
-- `/prompt-toc-update` and the update check follow this fork's marketplace (`chaoi-claude-plugins`); the repo is private, so the check stays silent and only `/prompt-toc-update` updates.
+- `/prompt-toc-update` and the update check follow this fork's marketplace (`chaoi-claude-plugins`); the repo is private, so the check stays silent and only `/prompt-toc-update` updates (fixed in 0.10.1).
 
 ## 0.9.3 — 2026-11-03
 

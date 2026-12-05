@@ -33,5 +33,5 @@ claude plugin update token-usage@chaoi-claude-plugins
 
 ## 開發
 
-- prompt-toc 測試：`claude plugin test plugins/prompt-toc`；`python3.10+ -m unittest` 跑 `plugins/prompt-toc/scripts/test_scan.py`
+- prompt-toc 測試：`claude plugin test plugins/prompt-toc`；`python3 -m unittest`（3.9 起） 跑 `plugins/prompt-toc/scripts/test_scan.py`
 - 改版記得同步升 `plugins/<name>/.claude-plugin/plugin.json` 與 `.claude-plugin/marketplace.json` 的 version

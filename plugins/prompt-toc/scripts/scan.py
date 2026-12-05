@@ -23,6 +23,8 @@ a token, an image 1600); the total is the API's own usage.
 
   scan.py SESSION_ID [TRANSCRIPT]   # TRANSCRIPT defaults to <config dir>/projects/*/SESSION_ID.jsonl
 """
+from __future__ import annotations  # `str | None` on the macOS system python3 (3.9)
+
 import glob
 import json
 import os

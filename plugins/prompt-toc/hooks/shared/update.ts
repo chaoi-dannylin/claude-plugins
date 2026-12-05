@@ -4,7 +4,8 @@ import type { EngineInterface } from 'claude-code'
 // the public marketplace the mods are published to (skills/marketplace-publish). A copy loaded from anywhere else
 // (the local dev marketplace, --plugin-dir) has no upstream to compare with: it is never checked or updated
 export const MARKETPLACE = 'chaoi-claude-plugins'
-// fork: a private repo, so this unauthenticated GET fails and no update toast shows; /prompt-toc-update still works (git)
+// fork: the repo is private, so this unauthenticated GET answers 404; the check then reads the catalog through git
+// in the marketplace's own clone, with the credentials `claude plugin marketplace add` already used
 const CATALOG = 'https://raw.githubusercontent.com/chaoi-dannylin/claude-plugins/main/.claude-plugin/marketplace.json'
 // update-kit's default (ai-accounts); a raw.githubusercontent.com GET has no API rate limit and is CDN-cached ~5 min
 const TTL = 10 * 60 * 1000
@@ -25,6 +26,21 @@ export const cmpVersion = (a: string, b: string): number => {
 // an installed plugin lives under plugins/cache/<marketplace>/<name>/<version>
 export const isPublished = (root: string) => root.includes(`/${MARKETPLACE}/`)
 
+// plugins/cache/<marketplace>/<name>/<version> -> plugins/marketplaces/<marketplace>, the clone the CLI keeps
+export const cloneOf = (root: string) => root.replace(new RegExp(`/cache/${MARKETPLACE}/.*$`), `/marketplaces/${MARKETPLACE}`)
+
+// the upstream catalog's text: the public URL first, else a fetch into the marketplace clone (its remote refs only:
+// the checkout the CLI installs from moves at `claude plugin marketplace update`); undefined when both fail
+async function catalog($: EngineInterface, root: string): Promise<string | undefined> {
+  const res = await $.http.fetch(CATALOG).catch(() => undefined)
+  if (res?.ok) return res.text
+  const git = ['env', 'GIT_TERMINAL_PROMPT=0', 'git', '-C', cloneOf(root)]
+  const fetched = await $.process.run([...git, 'fetch', '-q', 'origin'], { timeoutMs: 30_000 })
+  if (fetched.exitCode !== 0) return
+  const shown = await $.process.run([...git, 'show', 'origin/HEAD:.claude-plugin/marketplace.json'], { timeoutMs: 10_000 })
+  return shown.exitCode === 0 ? shown.stdout : undefined
+}
+
 // a copy added from the claude.ai directory loads as <name>@synced from plugins/synced/; the directory updates it
 export const isSynced = (root: string) => root.includes('/synced/')
 
@@ -39,9 +55,9 @@ export async function checkUpdate($: EngineInterface, now = Date.now(), root = $
     if (typeof last?.at !== 'number' || now - last.at < 0 || now - last.at >= TTL) {
       // stamped before the fetch: a failing network is not retried on every launch
       await $.store.set(CHECK, { at: now })
-      const res = await $.http.fetch(CATALOG)
-      if (!res.ok) return
-      const plugins = JSON.parse(res.text).plugins as { name: string; version?: string }[]
+      const text = await catalog($, root)
+      if (text === undefined) return
+      const plugins = JSON.parse(text).plugins as { name: string; version?: string }[]
       latest = plugins.find(p => p.name === $.plugin.name)?.version
       await $.store.set(CHECK, { at: now, latest })
     }

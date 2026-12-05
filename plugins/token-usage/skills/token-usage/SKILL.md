@@ -19,7 +19,7 @@ description: 統計 Claude Code session 的 token 花在哪些「行為」上—
 | 近 N 天跨 session 彙總 | `python3 <skill 目錄>/scripts/token_usage.py --days 7` |
 | 明細列數 | 加 `--top 20`（預設 10） |
 
-不帶參數時取「目前目錄對應專案」最近異動的 transcript，在互動 session 裡就是正在跑的這個。
+不帶參數時取執行它的那個 session（環境變數 `CLAUDE_CODE_SESSION_ID`），同時開好幾個 session 也不會抓錯；不在 Claude Code 裡跑才退回「目前目錄對應專案」最近異動的 transcript。
 使用者說「這個 session」直接不帶參數；說「上一個」「某某那個」先用 `/resume` 清單或 session ID 確認是哪個再跑。
 
 ## 回報方式

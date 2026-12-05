@@ -11,7 +11,7 @@ claude plugin marketplace add chaoi-dannylin/claude-plugins
 claude plugin install prompt-toc@chaoi-claude-plugins
 ```
 
-Needs Claude Code 2.1.287 or later (mods load by default) and `python3` on `PATH`.
+Needs Claude Code 2.1.287 or later (mods load by default) and `python3` (3.9 or later, the macOS system one is fine) on `PATH`.
 
 ## Use
 
@@ -23,7 +23,7 @@ Needs Claude Code 2.1.287 or later (mods load by default) and `python3` on `PATH
 | `/prompt-toc-export [path]` | Write the index as a Markdown file |
 | `/prompt-toc-update` | Update to the latest version (then restart Claude Code) |
 
-At each session start a toast says when a newer version is published (the version list is fetched at most every 10 minutes).
+At each session start a toast says when a newer version is published (the version list is fetched at most every 10 minutes; this private fork reads it through git in the marketplace clone, so it needs the same GitHub access the install did).
 
 ![The update toast: prompt-toc 0.8.1 is available: run /prompt-toc-update](https://raw.githubusercontent.com/weskao/weskao-agent-plugins/main/assets/prompt-toc/update-toast-prompt-toc.jpeg?v=2)
 

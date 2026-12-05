@@ -373,6 +373,12 @@ def resolve(arg):
     if arg:
         hits = glob.glob(os.path.join(BASE, "projects", "*", arg + "*.jsonl"))
         return max(hits, key=os.path.getmtime) if hits else None
+    # run from a Claude Code Bash call: the session that ran it, even with several sessions open at once
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if sid:
+        hits = glob.glob(os.path.join(BASE, "projects", "*", sid + ".jsonl"))
+        if hits:
+            return hits[0]
     proj = os.path.join(BASE, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
     hits = glob.glob(os.path.join(proj, "*.jsonl")) or glob.glob(os.path.join(BASE, "projects", "*", "*.jsonl"))
     return max(hits, key=os.path.getmtime) if hits else None
@@ -380,6 +386,9 @@ def resolve(arg):
 
 def main():
     args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print("用法：token_usage.py [SESSION_ID 前綴 | transcript.jsonl] [--top N]\n      token_usage.py --days N [--top N]\n不帶參數＝執行它的 Claude Code session（CLAUDE_CODE_SESSION_ID），否則取最近修改的 transcript")
+        return 0
     top = 10
     if "--top" in args:
         i = args.index("--top")
