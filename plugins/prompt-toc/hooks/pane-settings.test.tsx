@@ -167,7 +167,8 @@ test('"Open pane on start" is drawn above "Show time", starts ON and mirrors to 
   expect(await ui.find({ type: 'Button', text: /\[x\] Show time/ })).toBeDefined()
   expect(await ui.find({ type: 'Button', text: /\[x\] Show cost share/ })).toBeDefined()
   expect(await ui.find({ type: 'Button', text: /\[x\] Show cost breakdown/ })).toBeDefined()
-  expect(labels.length).toBe(4)
+  expect(await ui.find({ type: 'Button', text: /\[x\] Beside only/ })).toBeDefined()
+  expect(labels.length).toBe(5)
   expect(labels[0]).toMatch(/Open pane on start/)
   expect('prompt-toc.openByDefault' in sets).toBe(false)
 

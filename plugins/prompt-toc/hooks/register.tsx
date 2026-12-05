@@ -383,7 +383,9 @@ async function describe($: EngineInterface, agentId: string) {
 // the one open path: /prompt-toc, /prompt-toc-open, the pane tool and open-on-start (which never takes focus)
 async function openPane($: EngineInterface, focus = true) {
   // focus is typed `true` only: left out, not false, when not wanted
-  await $.ui.open({ id: PANE, title: TITLE, ...(focus && { focus: true as const }) })
+  // beside only: the inline seat (narrow or not fullscreen) is one row high; the dock ignores rows
+  const { besideOnly } = await read($, settings)
+  await $.ui.open({ id: PANE, title: TITLE, ...(focus && { focus: true as const }), ...(besideOnly && { rows: 1 }) })
   await rescan($)
 }
 
@@ -768,6 +770,14 @@ export const register: Register = (on, options) => {
     const current = await read($, selected)
     const followed = await read($, following)
     const prefs = await read($, settings)
+    // beside only: seated above the prompt, the pane says why in one row instead of the list; the hook runs again when
+    // the seat changes, so widening the terminal to the dock brings the list back by itself
+    if (prefs.besideOnly && e.surface === 'terminal' && e.props.placement === 'inline') {
+      const why = e.viewport?.isFullscreen === false
+        ? 'prompt-toc docks beside only in fullscreen (CLAUDE_CODE_NO_FLICKER=1) · /config → Beside only'
+        : 'Widen to 110+ columns and prompt-toc docks beside again · /config → Beside only'
+      return <Text dimColor>{clip(why, Math.max(4, e.props.bodyColumns))}</Text>
+    }
     // a click outside the pane (transcript, prompt) raises no ui.press or ui.focus here: the keyboard leaving is
     // the one signal, drawn as isFocused turning false, and it dismisses as a press elsewhere does. Deferred, as
     // a state write is refused while this hook draws; the redraw it causes sees no edge, so it writes once
@@ -816,6 +826,8 @@ export const register: Register = (on, options) => {
       try {
         const next = toggleSetting(await read($, settings), key)
         await update($, settings, () => next)
+        // the inline height is set by the open: re-open in place (a retitle) so it follows the new choice
+        if (key === 'besideOnly') await $.ui.open({ id: PANE, title: TITLE, ...(next.besideOnly && { rows: 1 }) })
         const { deny } = await $.config.set({ key: `prompt-toc.${key}`, value: next[key] })
         if (deny) $.ui.toast(`prompt-toc: ${deny}`)
       } catch (err) {

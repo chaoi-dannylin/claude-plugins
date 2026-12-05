@@ -8,6 +8,7 @@ export const LABELS: Record<keyof Settings, string> = {
   showTime: 'Show time',
   showTokens: 'Show cost share',
   showBreakdown: 'Show cost breakdown',
+  besideOnly: 'Beside only',
 }
 export const KEYS = Object.keys(LABELS) as (keyof Settings)[]
 

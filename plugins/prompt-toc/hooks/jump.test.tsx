@@ -3,6 +3,16 @@ import { test } from './testkit'
 import type { Engine } from 'claude-code/testing'
 
 // 30 one-line prompts: about 60 rows with the gaps between them
+// a started session: the pane reads its settings (the test's userConfig options) at session.start
+const startWith = ($: Engine, on: Parameters<typeof mock.session>[0]) => {
+  on('session.start', () => ({ cwd: '/t' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('tool.register', () => ({ value: undefined }) as never)
+  on('session.id', () => ({ value: 's' }) as never)
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }) as never)
+  return $.session.start({ source: 'startup' } as never)
+}
+
 const fill = async ($: Engine, count = 30) => {
   for (let i = 0; i < count; i++) {
     await $.session.append({
@@ -72,8 +82,9 @@ test('each jump moves the pane window to its end, asking the engine nothing', as
 })
 
 // an inline pane's frame fits its tree: the chip band (absolute at the body's last row) shows only while the tree spans it
-test('an inline pane with more rows than fit spans its whole body, so the chip row is in the frame', async ($, on) => {
+test('an inline pane with more rows than fit spans its whole body, so the chip row is in the frame', { options: { besideOnly: false } }, async ($, on) => {
   mock.session(on)
+  await startWith($, on)
   await fill($)
   const mount = (bodyRows: number) =>
     $.ui.mount({

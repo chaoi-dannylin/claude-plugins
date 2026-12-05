@@ -2,6 +2,10 @@
 
 All notable changes to prompt-toc. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.11.0
+
+- 新設定 **Beside only**（⚙ Settings 與 `/config`，預設開）：面板只放在對話右側。Claude Code 只在 fullscreen 且終端 ≥ 110 欄時才把面板放右側，其他情況會放到提示列上方；開著這個設定時，那種情況只顯示一行提示（拉寬終端，或開 fullscreen `CLAUDE_CODE_NO_FLICKER=1`），拉寬後自動回到右側並顯示完整列表。關掉就恢復原本行為。
+
 ## 0.10.3
 
 - `/prompt-toc-export` 的回覆不再自帶 `prompt-toc:` 前綴：Claude Code 本身會在指令回覆前加插件名，原本顯示成 `prompt-toc: prompt-toc: exported …`。

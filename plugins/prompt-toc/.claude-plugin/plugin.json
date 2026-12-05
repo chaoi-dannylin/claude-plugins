@@ -1,11 +1,19 @@
 {
   "name": "prompt-toc",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "description": "Markdown-style TOC pane of your prompts and reply headings; press one to scroll there. Prompts-only chip, time per prompt, follow-viewport underline, settings (Open pane on start, Show time; both on by default), /compact divider, `/prompt-toc <keyword>` filter, `/prompt-toc-export [path]` Markdown export",
-  "author": { "name": "chaoi-dannylin", "url": "https://github.com/chaoi-dannylin" },
+  "author": {
+    "name": "chaoi-dannylin",
+    "url": "https://github.com/chaoi-dannylin"
+  },
   "homepage": "https://github.com/weskao/weskao-agent-plugins/tree/main/plugins/prompt-toc",
   "license": "MIT",
-  "keywords": ["mod", "pane", "navigation", "toc"],
+  "keywords": [
+    "mod",
+    "pane",
+    "navigation",
+    "toc"
+  ],
   "types": "./types/index.d.ts",
   "userConfig": {
     "openByDefault": {
@@ -30,6 +38,12 @@
       "type": "boolean",
       "title": "Show cost breakdown",
       "description": "Under each prompt that took 10% or more of the session's cost, draw what that cost went to (context re-read, cache rebuilds, each tool, your input, the reply)",
+      "default": true
+    },
+    "besideOnly": {
+      "type": "boolean",
+      "title": "Beside only",
+      "description": "Keep the Prompt TOC pane beside the transcript: where it would sit above the prompt instead (a terminal under 110 columns, or not fullscreen), show one line saying why, and the full list again once it docks",
       "default": true
     }
   }

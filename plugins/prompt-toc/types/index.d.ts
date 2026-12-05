@@ -11,7 +11,7 @@ export type Tokens = { input: number; cacheRead: number; cacheWrite: number; out
 
 // The pane's user settings: each is a userConfig field of the plugin (a /config row), absent = its default.
 // Defined here, not imported: the types contract must be self-contained (`claude plugin validate`).
-export type Settings = { showTime: boolean; showTokens: boolean; showBreakdown: boolean; openByDefault: boolean }
+export type Settings = { showTime: boolean; showTokens: boolean; showBreakdown: boolean; openByDefault: boolean; besideOnly: boolean }
 // inside the block below a bare `Settings` is claude-code's own (an untyped record): name ours by another name there
 export type TocSettings = Settings
 

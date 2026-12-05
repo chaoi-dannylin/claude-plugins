@@ -7,7 +7,7 @@
       "name": "prompt-toc",
       "source": "./plugins/prompt-toc",
       "description": "Fork of weskao's prompt-toc 0.9.3: TOC pane of your prompts and reply headings with each prompt's cost share, plus Show cost breakdown — under a costly prompt, what its cost went to (re-read, cache rebuilds, each tool, input, reply, agents)",
-      "version": "0.10.3",
+      "version": "0.11.0",
       "author": { "name": "chaoi-dannylin", "url": "https://github.com/chaoi-dannylin" },
       "license": "MIT",
       "keywords": ["mod", "pane", "navigation", "toc", "tokens"]
