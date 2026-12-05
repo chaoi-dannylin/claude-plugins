@@ -56,7 +56,7 @@ claude plugin install token-usage@chaoi-claude-plugins
 
 ### 沒有 repo 權限（分享給同事）
 
-這邊 `make zip` 產生 `dist/claude-plugins-<版本>.zip` 傳給對方，對方解壓到 `~/claude-plugins` 後：
+這邊 `make zip` 產生 `dist/claude-plugins-toc<版本>-usage<版本>.zip` 傳給對方，對方解壓到 `~/claude-plugins` 後：
 
 ```bash
 claude plugin uninstall prompt-toc@weskao-agent-plugins   # 裝過 Wes 原版才需要

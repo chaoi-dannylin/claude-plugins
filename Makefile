@@ -3,7 +3,9 @@
 PY ?= $(shell [ -x /usr/bin/python3 ] && echo /usr/bin/python3 || echo python3)
 MARKET := chaoi-claude-plugins
 PLUGINS := prompt-toc token-usage
-VERSION := $(shell $(PY) -c "import json;print(json.load(open('plugins/prompt-toc/.claude-plugin/plugin.json'))['version'])")
+# 檔名帶兩個插件的版本：claude-plugins-toc0.10.1-usage0.2.0.zip
+ver = $(shell $(PY) -c "import json;print(json.load(open('plugins/$(1)/.claude-plugin/plugin.json'))['version'])")
+ZIP := dist/claude-plugins-toc$(call ver,prompt-toc)-usage$(call ver,token-usage).zip
 
 .PHONY: help test check zip update clean
 
@@ -19,11 +21,11 @@ check: test ## 測試＋市集驗證＋版本一致檢查（push 前跑）
 	claude plugin validate .
 	$(PY) tools/check_versions.py
 
-zip: ## 打包已 commit 的內容到 dist/，給沒有 repo 權限的人本機安裝
+zip: ## 打包已 commit 的內容到 dist/（檔名帶兩個插件版本），給沒有 repo 權限的人本機安裝
 	@git diff --quiet HEAD || echo "注意：有未 commit 的改動，zip 只含 HEAD"
 	@mkdir -p dist
-	git archive --format=zip --prefix=claude-plugins/ -o dist/claude-plugins-$(VERSION).zip HEAD
-	@echo "dist/claude-plugins-$(VERSION).zip"
+	git archive --format=zip --prefix=claude-plugins/ -o $(ZIP) HEAD
+	@echo $(ZIP)
 
 update: ## push 後更新本機已裝的插件（之後 /reload-plugins）
 	claude plugin marketplace update $(MARKET)
